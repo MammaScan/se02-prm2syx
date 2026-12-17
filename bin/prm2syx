@@ -2,7 +2,7 @@
 """
 prm2syx — Roland SE-02 PRM (text) -> SysEx patch dump (.syx)
 
-V2 goals:
+Pre-release v3 (corrected PRM payload; existing v2 CLI retained):
 - single-file (no external mapping/template files required)
 - auto output naming
 - auto slot detection from filename (SE02_PATCH<1-128>.PRM) or optional --slot
@@ -33,7 +33,7 @@ from pathlib import Path
 
 from typing import Dict, List, Optional
 
-VERSION = "2.0.0"
+VERSION = "3.0.0-pre1"
 
 PARAM_RE = re.compile(r"^([A-Za-z0-9_]+)\((-?\d+)\);")
 
@@ -56,85 +56,93 @@ ADDR_TEMPLATES = [
 BLOCK_BYTE_LENS = [32, 32, 32, 24]  # merged payload bytes
 BLOCK_NIBBLE_LENS = [n * 2 for n in BLOCK_BYTE_LENS]
 
-PAYLOAD_LEN = 120
+PAYLOAD_LEN = 240
 
-# ---- Embedded default template payload (120 bytes) ----
+# ---- Embedded raw default template payload (240 bytes) ----
 # Extracted from a known-good SE-02 patch dump (se02_patch_059.syx in this project).
 DEFAULT_TEMPLATE_PAYLOAD = bytes.fromhex(
-    "02090040285f0000000000000101000000000000000000000000000000000000"
-    "0f00000000000000000000000000000000000000000000000000000000000000"
-    "00000000000000000000000000a2f65600003c00008a2652010000e40094000100"
-    "0200000000000100000200000000000e2416000000000000000000000000000000"
+    "00020009000004000208050f0000000000000000000000000000000000000000"
+    "00000003000c0000000000010c02000000000003000200040000080008000003"
+    "00030003000008000001000200000000000000000000000000000a020f060506"
+    "0000000000000000000000000000030c00000000080a02060502000100010000"
+    "0e040904000000010000000000000000000000000000070a0000000200000000"
+    "00000001000000000000000e0204010600000000000000000000000000000000"
+    "0000000000000000000000000000000053717561726564204261737320312020"
+    "00000000000000000000000000000000"
 )
 
 # ---- Embedded mapping (param name -> payload byte index) ----
-# Derived from PRM<->SYX correlation across patches 1–128 (excluding 73/74 due to incomplete PRM).
+# Restored from the archived research mapping. Indices are decoded bytes;
+# multiply by two to address raw nibble pairs. The name is raw ASCII.
 PARAM_TO_PAYLOAD_INDEX: Dict[str, int] = {
-  "COM_AFT_SENS1": 2,
-  "COM_AFT_SENS2": 3,
-  "COM_BENDRANGE": 0,
-  "COM_DYNAMICS": 4,
-  "COM_MOD_SENS": 1,
-  "COM_TRNS_SW": 19,
-  "COM_VOLUME": 5,
-  "CTRL_GLIDE": 20,
-  "CTRL_GLIDE_TYPE": 21,
-  "CTRL_WHL": 22,
-  "DLY_AMOUNT": 102,
-  "DLY_REGEN": 101,
-  "DLY_TIME": 100,
-  "FLT_ATTACK1": 56,
-  "FLT_ATTACK2": 57,
-  "FLT_CONTOUR": 65,
-  "FLT_CUTOFF": 55,
-  "FLT_DECAY1": 59,
-  "FLT_DECAY2": 60,
-  "FLT_EMPHASIS": 58,
-  "FLT_GATE": 69,
-  "FLT_KEY13": 61,
-  "FLT_KEY23": 62,
-  "FLT_MTRIG": 66,
-  "FLT_NORM": 67,
-  "FLT_REL": 68,
-  "FLT_SUSTAIN1": 63,
-  "FLT_SUSTAIN2": 64,
-  "LFO_FILTER": 78,
-  "LFO_FLT": 80,
-  "LFO_MODE": 81,
-  "LFO_OSC": 76,
-  "LFO_OSC_SEL": 79,
-  "LFO_RATE": 75,
-  "LFO_SYNC": 82,
-  "LFO_WAVE": 77,
-  "MIX_FEEDBACK": 50,
-  "MIX_NOISE": 49,
-  "MIX_OSC1": 51,
-  "MIX_OSC2": 52,
-  "MIX_OSC3": 53,
-  "OSC_ENV1": 41,
-  "OSC_FINE1": 32,
-  "OSC_FINE2": 33,
-  "OSC_KYBD": 42,
-  "OSC_RANGE1": 29,
-  "OSC_RANGE2": 30,
-  "OSC_RANGE3": 31,
-  "OSC_SYNC": 40,
-  "OSC_WAVEFORM1": 37,
-  "OSC_WAVEFORM2": 38,
-  "OSC_WAVEFORM3": 39,
-  "OSC_XMOD": 43,
-  "XMOD_O2FLT": 46,
-  "XMOD_O3PW": 48,
-  "XMOD_O3TO": 47
+    "COM_AFT_SENS1": 2,
+    "COM_AFT_SENS2": 3,
+    "COM_BENDRANGE": 0,
+    "COM_DYNAMICS": 4,
+    "COM_MOD_SENS": 1,
+    "COM_TRNS_SW": 19,
+    "COM_VOLUME": 5,
+    "CTRL_GLIDE": 20,
+    "CTRL_GLIDE_TYPE": 21,
+    "CTRL_WHL": 22,
+    "DLY_AMOUNT": 87,
+    "DLY_REGEN": 86,
+    "DLY_TIME": 85,
+    "FLT_ATTACK1": 56,
+    "FLT_ATTACK2": 57,
+    "FLT_CONTOUR": 65,
+    "FLT_CUTOFF": 55,
+    "FLT_DECAY1": 59,
+    "FLT_DECAY2": 60,
+    "FLT_EMPHASIS": 58,
+    "FLT_GATE": 69,
+    "FLT_KEY13": 61,
+    "FLT_KEY23": 62,
+    "FLT_MTRIG": 66,
+    "FLT_NORM": 67,
+    "FLT_REL": 68,
+    "FLT_SUSTAIN1": 63,
+    "FLT_SUSTAIN2": 64,
+    "LFO_FILTER": 78,
+    "LFO_FLT": 80,
+    "LFO_MODE": 81,
+    "LFO_OSC": 76,
+    "LFO_OSC_SEL": 79,
+    "LFO_RATE": 75,
+    "LFO_SYNC": 82,
+    "LFO_WAVE": 77,
+    "MIX_FEEDBACK": 48,
+    "MIX_NOISE": 49,
+    "MIX_OSC1": 45,
+    "MIX_OSC2": 46,
+    "MIX_OSC3": 47,
+    "OSC_ENV1": 35,
+    "OSC_FINE1": 29,
+    "OSC_FINE2": 30,
+    "OSC_KYBD": 36,
+    "OSC_RANGE1": 25,
+    "OSC_RANGE2": 26,
+    "OSC_RANGE3": 27,
+    "OSC_SYNC": 34,
+    "OSC_WAVEFORM1": 31,
+    "OSC_WAVEFORM2": 32,
+    "OSC_WAVEFORM3": 33,
+    "OSC_XMOD": 37,
+    "XMOD_O2FLT": 40,
+    "XMOD_O3PW": 42,
+    "XMOD_O3TO": 41
 }
 
 # Parameters observed as not stored in patch payload (UI/performance controls).
 NOT_STORED_PARAMS = {"COM_OCT", "COM_TRNS", "COM_PWM_DEPTH", "COM_PWM_RATE"}
 
 
-def read_prm_text(path: Path) -> Dict[str, int]:
-    d: Dict[str, int] = {}
-    text = path.read_text(encoding="utf-8", errors="ignore")
+def read_prm_text(path: Path) -> Dict[str, int | str]:
+    d: Dict[str, int | str] = {}
+    text = path.read_text(encoding="utf-8-sig", errors="ignore")
+    name_match = re.search(r"^\s*NAME1\(([^\r\n]*)\);\s*$", text, re.MULTILINE)
+    if name_match:
+        d["NAME1"] = name_match[1]
     for line in text.splitlines():
         m = PARAM_RE.match(line.strip())
         if m:
@@ -191,9 +199,13 @@ def extract_payload_from_template_syx(path: Path) -> bytes:
     if len(msgs) != 4:
         raise ValueError(f"Template must contain 4 DT1 messages; got {len(msgs)}")
     merged_parts: List[bytes] = []
-    for m in msgs:
+    for m, expected in zip(msgs, BLOCK_NIBBLE_LENS):
         data = m[12:-2]
-        merged_parts.append(merge_nibbles(data))
+        if (len(data) != expected or m[:2] != b"\xf0\x41"
+                or m[3:8] != DT1_PREFIX[3:8] or max(m[1:-1]) >= 128
+                or sum(m[8:-1]) % 128 != 0):
+            raise ValueError("Invalid SE-02 template DT1 block")
+        merged_parts.append(data)
     payload = b"".join(merged_parts)
     if len(payload) != PAYLOAD_LEN:
         raise ValueError(f"Unexpected template payload length: {len(payload)}")
@@ -247,7 +259,7 @@ def default_out_path(prm_path: Path) -> Path:
     return prm_path.with_suffix(".syx")
 
 
-def build_patch_syx(prm: Dict[str, int], slot_display: int, template_payload: bytes) -> bytes:
+def build_patch_syx(prm: Dict[str, int | str], slot_display: int, template_payload: bytes) -> bytes:
     if not (1 <= slot_display <= 128):
         raise ValueError("slot must be 1..128")
     slot0 = slot_display - 1
@@ -257,16 +269,20 @@ def build_patch_syx(prm: Dict[str, int], slot_display: int, template_payload: by
     # Apply mapped parameters
     for name, idx in PARAM_TO_PAYLOAD_INDEX.items():
         if name in prm:
-            payload[int(idx)] = int(prm[name]) & 0xFF
+            value = int(prm[name]) & 0xFF
+            payload[2 * idx:2 * idx + 2] = bytes((value >> 4, value & 0x0F))
+
+    # The patch name is a 16-byte ASCII field, not nibble-encoded.
+    name_bytes = str(prm.get("NAME1", "")).encode("ascii", errors="replace")
+    payload[208:224] = name_bytes[:16].ljust(16, b" ")
 
     # Build 4 DT1 messages
     msgs: List[bytes] = []
     off = 0
     for (a0, _, a2, a3), nib_len, byte_len in zip(ADDR_TEMPLATES, BLOCK_NIBBLE_LENS, BLOCK_BYTE_LENS):
         addr4 = bytes([a0, slot0, a2, a3])
-        block_bytes = bytes(payload[off:off + byte_len])
-        off += byte_len
-        data_nibbles = split_to_nibbles(block_bytes)
+        data_nibbles = bytes(payload[off:off + nib_len])
+        off += nib_len
         if len(data_nibbles) != nib_len:
             raise ValueError("Internal block length mismatch")
         msgs.append(build_dt1(addr4, data_nibbles))
